@@ -1,0 +1,20 @@
+{
+  "name": "Budsminton",
+  "short_name": "Budsminton",
+  "description": "Fast, court-side badminton scoreboard for Singles and Doubles with BWF rules, serve tracking, voice readout, timer, and match history.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1017",
+  "theme_color": "#0b1017",
+  "categories": ["sports", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

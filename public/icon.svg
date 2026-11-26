@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0E131B"/>
+  <rect x="36" y="36" width="212" height="440" rx="44" fill="#2563EB"/>
+  <rect x="264" y="36" width="212" height="440" rx="44" fill="#DC2626"/>
+  <circle cx="256" cy="256" r="108" fill="#0E131B"/>
+  <!-- Shuttlecock emblem -->
+  <g transform="translate(256 256) rotate(-32)">
+    <path d="M-26 32 C-26 52, 26 52, 26 32 L22 18 L-22 18 Z" fill="#F8FAFC"/>
+    <path d="M-22 18 L-48 -46 L-18 -38 L-10 18 Z" fill="#F8FAFC" opacity="0.92"/>
+    <path d="M-10 18 L-14 -56 L14 -56 L10 18 Z" fill="#F8FAFC"/>
+    <path d="M10 18 L18 -38 L48 -46 L22 18 Z" fill="#F8FAFC" opacity="0.92"/>
+    <line x1="-28" y1="-2" x2="28" y2="-2" stroke="#0E131B" stroke-width="5" stroke-linecap="round"/>
+    <line x1="-36" y1="-24" x2="36" y2="-24" stroke="#0E131B" stroke-width="4" stroke-linecap="round"/>
+  </g>
+</svg>

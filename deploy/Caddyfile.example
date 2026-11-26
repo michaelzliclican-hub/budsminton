@@ -1,0 +1,10 @@
+# Optional Caddyfile for automatic Let's Encrypt HTTPS on a public domain.
+# Required if exposing directly to the internet for PWA installation & Screen Wake Lock API.
+#
+# Replace scoreboard.yourdomain.com with your real domain, then point DNS A/AAAA
+# records to your server and run Caddy alongside the scoreboard container.
+
+scoreboard.yourdomain.com {
+    encode zstd gzip
+    reverse_proxy scoreboard:80
+}
