@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_APPEARANCE,
   DEFAULT_MATCH_CONFIG,
@@ -6,6 +6,19 @@ import {
   DEFAULT_TEAM_COLORS,
   createInitialMatchState,
 } from '../engine/scoring';
+import {
+  ENV_SUPABASE_ANON_KEY,
+  ENV_SUPABASE_URL,
+  applySupabaseAction,
+  fetchSupabaseData,
+  isValidSupabaseConfig,
+  mergeHistory,
+  mergePlayers,
+  pushAllToSupabase,
+  type CloudSyncAction,
+  type CloudSyncState,
+  type SupabaseCredentials,
+} from '../engine/supabaseSync';
 import type {
   AppearanceSettings,
   MatchRecord,
@@ -20,6 +33,8 @@ const STORAGE_KEYS = {
   roster: 'bsb_roster_v1',
   history: 'bsb_history_v1',
   defaultsMigratedV2: 'bsb_defaults_v2_migrated',
+  supabaseCreds: 'bsb_supabase_creds_v1',
+  syncQueue: 'bsb_supabase_queue_v1',
 };
 
 const DEFAULT_ROSTER = ['Alex', 'Jordan', 'Sam', 'Taylor', 'Chris', 'Morgan'];
@@ -103,23 +118,234 @@ export function useScoreboardStore() {
     loadJson<MatchRecord[]>(STORAGE_KEYS.history, [])
   );
 
+  const [customSupabase, setCustomSupabaseState] = useState<SupabaseCredentials>(() =>
+    loadJson<SupabaseCredentials>(STORAGE_KEYS.supabaseCreds, { url: '', anonKey: '' })
+  );
+
+  const effectiveSupabase = useMemo<SupabaseCredentials>(
+    () => ({
+      url: (customSupabase.url.trim() || ENV_SUPABASE_URL).trim(),
+      anonKey: (customSupabase.anonKey.trim() || ENV_SUPABASE_ANON_KEY).trim(),
+    }),
+    [customSupabase.url, customSupabase.anonKey]
+  );
+
+  const hasEnvSupabase = Boolean(ENV_SUPABASE_URL && ENV_SUPABASE_ANON_KEY);
+  const cloudConfigured = isValidSupabaseConfig(effectiveSupabase);
+
+  const [syncQueue, setSyncQueue] = useState<CloudSyncAction[]>(() =>
+    loadJson<CloudSyncAction[]>(STORAGE_KEYS.syncQueue, [])
+  );
+
+  const [syncState, setSyncState] = useState<CloudSyncState>(() => ({
+    status: cloudConfigured ? 'idle' : 'unconfigured',
+    lastSyncedAt: null,
+    pendingCount: loadJson<CloudSyncAction[]>(STORAGE_KEYS.syncQueue, []).length,
+    error: null,
+  }));
+
+  const credsRef = useRef(effectiveSupabase);
+  const queueRef = useRef(syncQueue);
+  const rosterRef = useRef(roster);
+  const historyRef = useRef(history);
+  const syncingRef = useRef(false);
+
+  useEffect(() => {
+    credsRef.current = effectiveSupabase;
+  }, [effectiveSupabase]);
+  useEffect(() => {
+    queueRef.current = syncQueue;
+    saveJson(STORAGE_KEYS.syncQueue, syncQueue);
+    setSyncState((prev) => ({ ...prev, pendingCount: syncQueue.length }));
+  }, [syncQueue]);
+  useEffect(() => {
+    rosterRef.current = roster;
+  }, [roster]);
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+
   useEffect(() => saveJson(STORAGE_KEYS.match, match), [match]);
   useEffect(() => saveJson(STORAGE_KEYS.appearance, appearance), [appearance]);
   useEffect(() => saveJson(STORAGE_KEYS.speech, speech), [speech]);
   useEffect(() => saveJson(STORAGE_KEYS.roster, roster), [roster]);
   useEffect(() => saveJson(STORAGE_KEYS.history, history), [history]);
+  useEffect(() => saveJson(STORAGE_KEYS.supabaseCreds, customSupabase), [customSupabase]);
 
-  const addRosterPlayer = useCallback((name: string) => {
-    const clean = name.trim();
-    if (!clean) return;
-    setRoster((prev) =>
-      prev.some((p) => p.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean]
-    );
-  }, []);
+  const applyRemoteSnapshot = useCallback(
+    (
+      remote: { players: string[]; matches: MatchRecord[]; syncedAt: string },
+      remainingQueue: CloudSyncAction[]
+    ) => {
+      setRoster((prev) => mergePlayers(prev, remote.players, remainingQueue));
+      setHistory((prev) => mergeHistory(prev, remote.matches, remainingQueue));
+      setSyncState({
+        status: 'synced',
+        lastSyncedAt: remote.syncedAt,
+        pendingCount: remainingQueue.length,
+        error: null,
+      });
+    },
+    []
+  );
 
-  const removeRosterPlayer = useCallback((name: string) => {
-    setRoster((prev) => prev.filter((p) => p !== name));
-  }, []);
+  const syncWithCloud = useCallback(
+    async (explicitCreds?: SupabaseCredentials) => {
+      const targetCreds = explicitCreds ?? credsRef.current;
+      if (!isValidSupabaseConfig(targetCreds)) {
+        setSyncState({
+          status: 'unconfigured',
+          lastSyncedAt: null,
+          pendingCount: queueRef.current.length,
+          error: null,
+        });
+        return;
+      }
+      if (syncingRef.current) return;
+      syncingRef.current = true;
+      setSyncState((prev) => ({ ...prev, status: 'syncing', error: null }));
+
+      try {
+        let remaining = [...queueRef.current];
+        while (remaining.length > 0) {
+          await applySupabaseAction(targetCreds, remaining[0]);
+          remaining = remaining.slice(1);
+          queueRef.current = remaining;
+          setSyncQueue(remaining);
+        }
+
+        const remote = await fetchSupabaseData(targetCreds);
+        applyRemoteSnapshot(remote, remaining);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to reach Supabase.';
+        setSyncState((prev) => ({
+          ...prev,
+          status: 'error',
+          pendingCount: queueRef.current.length,
+          error: message,
+        }));
+      } finally {
+        syncingRef.current = false;
+      }
+    },
+    [applyRemoteSnapshot]
+  );
+
+  const pushAllToCloud = useCallback(async () => {
+    const targetCreds = credsRef.current;
+    if (!isValidSupabaseConfig(targetCreds)) {
+      setSyncState((prev) => ({
+        ...prev,
+        status: 'unconfigured',
+        error: 'Add a valid Supabase Project URL and Publishable/Anon Key first.',
+      }));
+      return;
+    }
+    if (syncingRef.current) return;
+    syncingRef.current = true;
+    setSyncState((prev) => ({ ...prev, status: 'syncing', error: null }));
+
+    try {
+      const remote = await pushAllToSupabase(
+        targetCreds,
+        rosterRef.current,
+        historyRef.current
+      );
+      queueRef.current = [];
+      setSyncQueue([]);
+      applyRemoteSnapshot(remote, []);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to push data to Supabase.';
+      setSyncState((prev) => ({
+        ...prev,
+        status: 'error',
+        pendingCount: queueRef.current.length,
+        error: message,
+      }));
+    } finally {
+      syncingRef.current = false;
+    }
+  }, [applyRemoteSnapshot]);
+
+  const enqueueSyncAction = useCallback(
+    (action: CloudSyncAction) => {
+      if (!isValidSupabaseConfig(credsRef.current)) return;
+      const nextQueue = [...queueRef.current, action];
+      queueRef.current = nextQueue;
+      setSyncQueue(nextQueue);
+      void syncWithCloud();
+    },
+    [syncWithCloud]
+  );
+
+  const saveSupabaseConfig = useCallback(
+    (next: SupabaseCredentials) => {
+      const cleaned: SupabaseCredentials = {
+        url: next.url.trim(),
+        anonKey: next.anonKey.trim(),
+      };
+      setCustomSupabaseState(cleaned);
+      const nextEffective: SupabaseCredentials = {
+        url: (cleaned.url || ENV_SUPABASE_URL).trim(),
+        anonKey: (cleaned.anonKey || ENV_SUPABASE_ANON_KEY).trim(),
+      };
+      credsRef.current = nextEffective;
+      if (isValidSupabaseConfig(nextEffective)) {
+        void syncWithCloud(nextEffective);
+      } else {
+        setSyncState({
+          status: 'unconfigured',
+          lastSyncedAt: null,
+          pendingCount: queueRef.current.length,
+          error:
+            cleaned.url || cleaned.anonKey
+              ? 'Enter both an https:// Project URL and a Publishable/Anon Key.'
+              : null,
+        });
+      }
+    },
+    [syncWithCloud]
+  );
+
+  // Pull latest database records on startup & auto-retry queued writes when back online
+  useEffect(() => {
+    if (isValidSupabaseConfig(effectiveSupabase)) {
+      void syncWithCloud(effectiveSupabase);
+    }
+  }, [effectiveSupabase, syncWithCloud]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => {
+      if (isValidSupabaseConfig(credsRef.current)) {
+        void syncWithCloud();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [syncWithCloud]);
+
+  const addRosterPlayer = useCallback(
+    (name: string) => {
+      const clean = name.trim();
+      if (!clean) return;
+      const exists = rosterRef.current.some((p) => p.toLowerCase() === clean.toLowerCase());
+      if (exists) return;
+      setRoster((prev) =>
+        prev.some((p) => p.toLowerCase() === clean.toLowerCase()) ? prev : [...prev, clean]
+      );
+      enqueueSyncAction({ type: 'add_player', name: clean });
+    },
+    [enqueueSyncAction]
+  );
+
+  const removeRosterPlayer = useCallback(
+    (name: string) => {
+      setRoster((prev) => prev.filter((p) => p !== name));
+      enqueueSyncAction({ type: 'remove_player', name });
+    },
+    [enqueueSyncAction]
+  );
 
   const saveMatchRecord = useCallback(
     (state: MatchState, durationSeconds: number) => {
@@ -163,17 +389,23 @@ export function useScoreboardStore() {
       };
 
       setHistory((prev) => [record, ...prev].slice(0, 200));
+      enqueueSyncAction({ type: 'save_match', record });
     },
-    [appearance.teamColors.team1, appearance.teamColors.team2]
+    [appearance.teamColors.team1, appearance.teamColors.team2, enqueueSyncAction]
   );
 
-  const deleteHistoryRecord = useCallback((id: string) => {
-    setHistory((prev) => prev.filter((item) => item.id !== id));
-  }, []);
+  const deleteHistoryRecord = useCallback(
+    (id: string) => {
+      setHistory((prev) => prev.filter((item) => item.id !== id));
+      enqueueSyncAction({ type: 'delete_match', id });
+    },
+    [enqueueSyncAction]
+  );
 
   const clearHistory = useCallback(() => {
     setHistory([]);
-  }, []);
+    enqueueSyncAction({ type: 'clear_matches' });
+  }, [enqueueSyncAction]);
 
   return {
     match,
@@ -189,6 +421,14 @@ export function useScoreboardStore() {
     saveMatchRecord,
     deleteHistoryRecord,
     clearHistory,
+    supabaseCreds: effectiveSupabase,
+    customSupabase,
+    hasEnvSupabase,
+    cloudConfigured,
+    syncState,
+    saveSupabaseConfig,
+    syncWithCloud,
+    pushAllToCloud,
   };
 }
 

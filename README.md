@@ -49,6 +49,16 @@ A ready-to-use `vercel.json` is included in the project root.
 1. Push this project to a GitHub repository.
 2. Go to [vercel.com](https://vercel.com) → **Add New Project** → import the repository → click **Deploy**.
 
+## Supabase Database Sync (Shared Players & Scores)
+
+Budsminton can sync your shared player roster (`players` table) and match scores (`matches` table) to **Supabase (Postgres)** with local-first offline caching:
+
+1. Create a free project at [supabase.com/dashboard](https://supabase.com/dashboard).
+2. Open **SQL Editor → New query**, paste `supabase/schema.sql`, and click **Run**.
+3. Copy your **Project URL** and **Publishable / Anon Key** from **Project Settings → API** (or **Data API** / **API Keys**).
+4. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel **Environment Variables** (so every club device connects automatically), or paste them into **Settings → Database** inside the app.
+5. View, filter, or edit your saved players and scores anytime in your browser via **Supabase Dashboard → Table Editor** (`players` and `matches` tables).
+
 ## Hosting on Firebase Hosting (Free HTTPS)
 
 A ready-to-use `firebase.json` is included in the project root.

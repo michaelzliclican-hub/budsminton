@@ -4,11 +4,13 @@ import {
   Award,
   Download,
   List,
+  RefreshCw,
   Save,
   Trash2,
   Trophy,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { CloudSyncState } from '../engine/supabaseSync';
 import {
   computePlayerReport,
   exportPlayerReportAsCsv,
@@ -24,6 +26,9 @@ import { exportHistoryAsCsv, exportHistoryAsJson } from '../store/useScoreboardS
 interface HistoryViewProps {
   history: MatchRecord[];
   canSaveCurrent: boolean;
+  cloudConfigured: boolean;
+  syncState: CloudSyncState;
+  onSyncCloud: () => void;
   onSaveCurrent: () => void;
   onDeleteRecord: (id: string) => void;
   onClearHistory: () => void;
@@ -34,6 +39,9 @@ type HistorySubTab = 'report' | 'log';
 export function HistoryView({
   history,
   canSaveCurrent,
+  cloudConfigured,
+  syncState,
+  onSyncCloud,
   onSaveCurrent,
   onDeleteRecord,
   onClearHistory,
@@ -112,6 +120,23 @@ export function HistoryView({
                 <span>Match Log ({history.length})</span>
               </button>
             </div>
+
+            {cloudConfigured && (
+              <button
+                id="btn-history-sync-cloud"
+                type="button"
+                className="action-btn"
+                onClick={onSyncCloud}
+                disabled={syncState.status === 'syncing'}
+                title="Refresh players and match scores from Supabase"
+              >
+                <RefreshCw
+                  size={15}
+                  className={syncState.status === 'syncing' ? 'spin' : ''}
+                />
+                <span>{syncState.status === 'syncing' ? 'Syncing…' : 'Sync DB'}</span>
+              </button>
+            )}
 
             {canSaveCurrent && (
               <button

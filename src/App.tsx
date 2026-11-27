@@ -49,6 +49,14 @@ export function App() {
     saveMatchRecord,
     deleteHistoryRecord,
     clearHistory,
+    supabaseCreds,
+    customSupabase,
+    hasEnvSupabase,
+    cloudConfigured,
+    syncState,
+    saveSupabaseConfig,
+    syncWithCloud,
+    pushAllToCloud,
   } = useScoreboardStore();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('scoreboard');
@@ -249,6 +257,9 @@ export function App() {
           <HistoryView
             history={history}
             canSaveCurrent={hasCurrentScores || match.completedGames.length > 0}
+            cloudConfigured={cloudConfigured}
+            syncState={syncState}
+            onSyncCloud={() => void syncWithCloud()}
             onSaveCurrent={() => {
               const elapsed =
                 timer.elapsedSeconds > 0
@@ -270,12 +281,20 @@ export function App() {
           appearance={appearance}
           speech={speech}
           roster={roster}
+          supabaseCreds={supabaseCreds}
+          customSupabase={customSupabase}
+          hasEnvSupabase={hasEnvSupabase}
+          cloudConfigured={cloudConfigured}
+          syncState={syncState}
           onUpdateConfig={(partial) => setMatch((prev) => updateMatchConfig(prev, partial))}
           onUpdateAppearance={setAppearance}
           onUpdateSpeech={setSpeech}
           onAddRosterPlayer={addRosterPlayer}
           onRemoveRosterPlayer={removeRosterPlayer}
           onTestSpeech={() => speakScore(match, { ...speech, enabled: true })}
+          onSaveSupabaseConfig={saveSupabaseConfig}
+          onSyncCloud={() => void syncWithCloud()}
+          onPushAllToCloud={() => void pushAllToCloud()}
           onClose={() => setShowSettings(false)}
         />
       )}

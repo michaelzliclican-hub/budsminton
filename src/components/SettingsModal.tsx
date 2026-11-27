@@ -1,4 +1,15 @@
-import { ChevronDown, ChevronUp, Plus, RotateCcw, Volume2, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Database,
+  ExternalLink,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Upload,
+  Volume2,
+  X,
+} from 'lucide-react';
 import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   DEFAULT_TEAM_COLORS,
@@ -6,6 +17,11 @@ import {
   TEAM_COLOR_SWATCHES,
   gamesNeededToWin,
 } from '../engine/scoring';
+import {
+  getSupabaseDashboardUrl,
+  type CloudSyncState,
+  type SupabaseCredentials,
+} from '../engine/supabaseSync';
 import { SPEECH_LANGUAGES } from '../engine/speech';
 import type {
   AppearanceSettings,
@@ -143,33 +159,56 @@ interface SettingsModalProps {
   appearance: AppearanceSettings;
   speech: SpeechSettings;
   roster: string[];
+  supabaseCreds: SupabaseCredentials;
+  customSupabase: SupabaseCredentials;
+  hasEnvSupabase: boolean;
+  cloudConfigured: boolean;
+  syncState: CloudSyncState;
   onUpdateConfig: (partial: Partial<MatchConfig>) => void;
   onUpdateAppearance: (next: AppearanceSettings) => void;
   onUpdateSpeech: (next: SpeechSettings) => void;
   onAddRosterPlayer: (name: string) => void;
   onRemoveRosterPlayer: (name: string) => void;
   onTestSpeech: () => void;
+  onSaveSupabaseConfig: (next: SupabaseCredentials) => void;
+  onSyncCloud: () => void;
+  onPushAllToCloud: () => void;
   onClose: () => void;
 }
 
-type SettingsTab = 'rules' | 'appearance' | 'voice' | 'roster';
+type SettingsTab = 'rules' | 'appearance' | 'voice' | 'roster' | 'sync';
 
 export function SettingsModal({
   config,
   appearance,
   speech,
   roster,
+  supabaseCreds,
+  customSupabase,
+  hasEnvSupabase,
+  cloudConfigured,
+  syncState,
   onUpdateConfig,
   onUpdateAppearance,
   onUpdateSpeech,
   onAddRosterPlayer,
   onRemoveRosterPlayer,
   onTestSpeech,
+  onSaveSupabaseConfig,
+  onSyncCloud,
+  onPushAllToCloud,
   onClose,
 }: SettingsModalProps) {
   const [tab, setTab] = useState<SettingsTab>('appearance');
   const [newPlayer, setNewPlayer] = useState('');
+  const [supabaseUrlDraft, setSupabaseUrlDraft] = useState(customSupabase.url);
+  const [supabaseKeyDraft, setSupabaseKeyDraft] = useState(customSupabase.anonKey);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  useEffect(() => {
+    setSupabaseUrlDraft(customSupabase.url);
+    setSupabaseKeyDraft(customSupabase.anonKey);
+  }, [customSupabase.url, customSupabase.anonKey]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -196,6 +235,14 @@ export function SettingsModal({
     if (!newPlayer.trim()) return;
     onAddRosterPlayer(newPlayer);
     setNewPlayer('');
+  };
+
+  const handleSaveSupabase = (e: FormEvent) => {
+    e.preventDefault();
+    onSaveSupabaseConfig({
+      url: supabaseUrlDraft,
+      anonKey: supabaseKeyDraft,
+    });
   };
 
   const filteredVoices = voices.filter((v) =>
@@ -246,6 +293,14 @@ export function SettingsModal({
             onClick={() => setTab('roster')}
           >
             Roster &amp; Screens
+          </button>
+          <button
+            id="tab-settings-sync"
+            type="button"
+            className={`settings-tab ${tab === 'sync' ? 'active' : ''}`}
+            onClick={() => setTab('sync')}
+          >
+            Database
           </button>
         </div>
 
@@ -791,6 +846,178 @@ export function SettingsModal({
                     })
                   }
                 />
+              </div>
+            </div>
+          )}
+
+          {tab === 'sync' && (
+            <div className="setting-group">
+              <div className="sync-card">
+                <div className="sync-card-header">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Database size={17} />
+                    <strong style={{ fontSize: '0.92rem' }}>Supabase Shared Database</strong>
+                  </div>
+                  <span className={`sync-status-pill ${syncState.status}`}>
+                    {syncState.status === 'syncing' && <RefreshCw size={12} className="spin" />}
+                    {syncState.status === 'synced'
+                      ? 'Synced'
+                      : syncState.status === 'syncing'
+                        ? 'Syncing…'
+                        : syncState.status === 'error'
+                          ? 'Sync Error'
+                          : cloudConfigured
+                            ? 'Ready'
+                            : 'Not Connected'}
+                  </span>
+                </div>
+
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  Saves all players (<code>players</code> table) and match scores (
+                  <code>matches</code> table) to Supabase Postgres with offline-safe local caching.
+                </span>
+
+                {syncState.lastSyncedAt && (
+                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                    Last synced: {new Date(syncState.lastSyncedAt).toLocaleString()}
+                  </span>
+                )}
+
+                {syncState.pendingCount > 0 && (
+                  <span style={{ fontSize: '0.76rem', color: '#f59e0b', fontWeight: 600 }}>
+                    {syncState.pendingCount} offline{' '}
+                    {syncState.pendingCount === 1 ? 'change' : 'changes'} queued to sync
+                  </span>
+                )}
+
+                {syncState.error && (
+                  <span style={{ fontSize: '0.76rem', color: '#ef4444', fontWeight: 600 }}>
+                    {syncState.error}
+                  </span>
+                )}
+
+                <form
+                  onSubmit={handleSaveSupabase}
+                  style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                >
+                  <label
+                    htmlFor="input-supabase-url"
+                    style={{ fontSize: '0.78rem', fontWeight: 600 }}
+                  >
+                    Supabase Project URL
+                  </label>
+                  <input
+                    id="input-supabase-url"
+                    type="url"
+                    className="text-input"
+                    placeholder="https://your-project-ref.supabase.co"
+                    value={supabaseUrlDraft}
+                    onChange={(e) => setSupabaseUrlDraft(e.target.value)}
+                  />
+
+                  <label
+                    htmlFor="input-supabase-key"
+                    style={{ fontSize: '0.78rem', fontWeight: 600, marginTop: 2 }}
+                  >
+                    Publishable / Anon Key
+                  </label>
+                  <input
+                    id="input-supabase-key"
+                    type="password"
+                    className="text-input"
+                    placeholder="sb_publishable_... or eyJhbGci..."
+                    value={supabaseKeyDraft}
+                    onChange={(e) => setSupabaseKeyDraft(e.target.value)}
+                  />
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    <button type="submit" className="action-btn primary">
+                      Save Credentials
+                    </button>
+                    {(customSupabase.url || customSupabase.anonKey) && (
+                      <button
+                        type="button"
+                        className="action-btn"
+                        onClick={() => {
+                          setSupabaseUrlDraft('');
+                          setSupabaseKeyDraft('');
+                          onSaveSupabaseConfig({ url: '', anonKey: '' });
+                        }}
+                      >
+                        Clear Override
+                      </button>
+                    )}
+                  </div>
+
+                  {hasEnvSupabase && !customSupabase.url && !customSupabase.anonKey && (
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      Using shared default credentials from Vercel environment (
+                      <code>{supabaseCreds.url}</code>).
+                    </span>
+                  )}
+                </form>
+
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
+                  <button
+                    id="btn-settings-sync-now"
+                    type="button"
+                    className="action-btn primary"
+                    disabled={!cloudConfigured || syncState.status === 'syncing'}
+                    onClick={onSyncCloud}
+                  >
+                    <RefreshCw
+                      size={15}
+                      className={syncState.status === 'syncing' ? 'spin' : ''}
+                    />
+                    <span>Sync Now</span>
+                  </button>
+
+                  <button
+                    id="btn-settings-push-all"
+                    type="button"
+                    className="action-btn"
+                    disabled={!cloudConfigured || syncState.status === 'syncing'}
+                    onClick={onPushAllToCloud}
+                    title="Upload all local players and match history to Supabase"
+                  >
+                    <Upload size={15} />
+                    <span>Push Local Data</span>
+                  </button>
+
+                  <a
+                    href={getSupabaseDashboardUrl(supabaseCreds.url)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="action-btn"
+                    style={{ textDecoration: 'none' }}
+                  >
+                    <ExternalLink size={15} />
+                    <span>Open Table Editor</span>
+                  </a>
+                </div>
+              </div>
+
+              <div className="sync-card">
+                <strong style={{ fontSize: '0.84rem' }}>One-Time Supabase Setup (~2 min)</strong>
+                <ol className="sync-help-list">
+                  <li>
+                    Create a free project at <strong>supabase.com/dashboard</strong>.
+                  </li>
+                  <li>
+                    Go to <strong>SQL Editor → New query</strong>, paste{' '}
+                    <code>supabase/schema.sql</code>, and click <strong>Run</strong> to create the{' '}
+                    <code>players</code> and <code>matches</code> tables.
+                  </li>
+                  <li>
+                    Open <strong>Project Settings → API</strong> (or <strong>API Keys</strong>) and
+                    copy the <strong>Project URL</strong> and <strong>Publishable / Anon Key</strong>.
+                  </li>
+                  <li>
+                    Paste them above to test immediately, or add <code>VITE_SUPABASE_URL</code> and{' '}
+                    <code>VITE_SUPABASE_ANON_KEY</code> in Vercel so every device shares one
+                    database automatically.
+                  </li>
+                </ol>
               </div>
             </div>
           )}
