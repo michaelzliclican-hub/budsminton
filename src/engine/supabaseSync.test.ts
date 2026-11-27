@@ -86,6 +86,13 @@ describe('Supabase Sync helpers', () => {
     expect(merged).toEqual(['Alex', 'Jordan', 'Taylor']);
   });
 
+  it('uses remote players as source of truth even when database table is empty', () => {
+    expect(mergePlayers(['Alex', 'Jordan'], [], [])).toEqual([]);
+    expect(
+      mergePlayers(['Alex', 'Jordan'], [], [{ type: 'add_player', name: 'Michael' }])
+    ).toEqual(['Michael']);
+  });
+
   it('merges remote history with pending saves/deletes and sorts newest-first', () => {
     const older = makeRecord({ id: 'm1', playedAt: '2026-11-25T10:00:00.000Z' });
     const newer = makeRecord({ id: 'm2', playedAt: '2026-11-26T12:00:00.000Z' });

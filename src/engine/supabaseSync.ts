@@ -152,7 +152,7 @@ export function parseSupabaseMatch(raw: unknown): MatchRecord | null {
 }
 
 export function mergePlayers(
-  local: string[],
+  _local: string[],
   remote: string[],
   pendingQueue: CloudSyncAction[]
 ): string[] {
@@ -171,11 +171,10 @@ export function mergePlayers(
     }
   }
 
-  const base = remote.length > 0 ? remote : local;
   const seen = new Set<string>();
   const merged: string[] = [];
 
-  for (const name of [...base, ...pendingAdds]) {
+  for (const name of [...remote, ...pendingAdds]) {
     const clean = name.trim();
     if (!clean) continue;
     const key = clean.toLowerCase();

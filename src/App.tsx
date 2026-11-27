@@ -306,6 +306,9 @@ export function App() {
           initialPlayers={match.teams[editingTeamId].players}
           teamColor={appearance.teamColors[editingTeamId]}
           roster={roster}
+          cloudConfigured={cloudConfigured}
+          syncState={syncState}
+          onSyncCloud={() => void syncWithCloud()}
           onSave={(players, newColor) => {
             setMatch((prev) => updateTeamPlayers(prev, editingTeamId, players));
             setAppearance((prev) => ({
