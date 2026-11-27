@@ -19,6 +19,7 @@ const STORAGE_KEYS = {
   speech: 'bsb_speech_v1',
   roster: 'bsb_roster_v1',
   history: 'bsb_history_v1',
+  defaultsMigratedV2: 'bsb_defaults_v2_migrated',
 };
 
 const DEFAULT_ROSTER = ['Alex', 'Jordan', 'Sam', 'Taylor', 'Chris', 'Morgan'];
@@ -47,12 +48,33 @@ export function useScoreboardStore() {
   const [match, setMatch] = useState<MatchState>(() => {
     const saved = loadJson<MatchState | null>(STORAGE_KEYS.match, null);
     if (saved && saved.teams?.team1 && saved.teams?.team2 && saved.config) {
+      let config = { ...DEFAULT_MATCH_CONFIG, ...saved.config };
+      const alreadyMigrated = loadJson<boolean>(STORAGE_KEYS.defaultsMigratedV2, false);
+      if (!alreadyMigrated) {
+        const isUntouchedOldDefault =
+          saved.teams.team1.points === 0 &&
+          saved.teams.team2.points === 0 &&
+          saved.completedGames.length === 0 &&
+          saved.config.targetPoints === 21 &&
+          saved.config.bestOfGames === 3 &&
+          saved.config.maxPointsCap === 30;
+        if (isUntouchedOldDefault) {
+          config = {
+            ...config,
+            targetPoints: DEFAULT_MATCH_CONFIG.targetPoints,
+            bestOfGames: DEFAULT_MATCH_CONFIG.bestOfGames,
+            maxPointsCap: DEFAULT_MATCH_CONFIG.maxPointsCap,
+          };
+        }
+        saveJson(STORAGE_KEYS.defaultsMigratedV2, true);
+      }
       return {
         ...createInitialMatchState(DEFAULT_MATCH_CONFIG),
         ...saved,
-        config: { ...DEFAULT_MATCH_CONFIG, ...saved.config },
+        config,
       };
     }
+    saveJson(STORAGE_KEYS.defaultsMigratedV2, true);
     return createInitialMatchState(DEFAULT_MATCH_CONFIG);
   });
 
@@ -63,7 +85,7 @@ export function useScoreboardStore() {
       ...saved,
       teamColors: {
         ...DEFAULT_TEAM_COLORS,
-        ...(saved.teamColors ?? {}),
+        ...saved.teamColors,
       },
     };
   });

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, RotateCcw, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeftRight, RotateCcw, Undo2, Volume2 } from 'lucide-react';
 import { ShuttleIcon } from './ShuttleIcon';
 
 interface ActionBarProps {
@@ -63,7 +63,7 @@ export function ActionBar({
         onClick={onRepeatSpeech}
         title={speechEnabled ? 'Speak current score (Space)' : 'Speak current score once (Space)'}
       >
-        {speechEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
+        <Volume2 size={17} />
         <span className="btn-label">Speak</span>
       </button>
 

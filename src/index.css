@@ -537,17 +537,6 @@ button {
   color: var(--gp-color, #facc15);
 }
 
-.tap-hint {
-  position: absolute;
-  bottom: 10px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  opacity: 0.55;
-  pointer-events: none;
-}
-
 /* Panel Footer (- Deduct & Partner Swap) */
 .score-panel-footer {
   display: flex;
@@ -1175,6 +1164,82 @@ button {
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+}
+
+.number-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-canvas);
+  overflow: hidden;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.number-stepper:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.number-stepper-input {
+  width: 58px;
+  height: 100%;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.number-stepper-input::-webkit-outer-spin-button,
+.number-stepper-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.number-stepper-arrows {
+  display: flex;
+  flex-direction: column;
+  width: 28px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.number-stepper-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.number-stepper-btn + .number-stepper-btn {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.number-stepper-btn:hover:not(:disabled) {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.number-stepper-btn:active:not(:disabled) {
+  background-color: var(--border-subtle);
+}
+
+.number-stepper-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 .segmented {

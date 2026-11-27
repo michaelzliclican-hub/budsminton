@@ -29,9 +29,31 @@ function scoreMany(
   return state;
 }
 
+const BWF_CONFIG = {
+  ...DEFAULT_MATCH_CONFIG,
+  targetPoints: 21,
+  maxPointsCap: 30,
+  bestOfGames: 3,
+};
+
 describe('BWF Badminton Scoring Engine', () => {
-  it('wins a standard 21-point game cleanly and enters pendingNextGame', () => {
+  it('defaults to 25 target points, Best of 1, and no cap', () => {
     let state = createInitialMatchState();
+    expect(state.config.targetPoints).toBe(25);
+    expect(state.config.bestOfGames).toBe(1);
+    expect(state.config.maxPointsCap).toBe(0);
+
+    state = scoreMany(state, 'team1', 24);
+    expect(getPointStatus(state, 'team1')).toEqual({ isGamePoint: false, isMatchPoint: true });
+
+    state = addPoint(state, 'team1');
+    expect(state.isMatchOver).toBe(true);
+    expect(state.matchWinner).toBe('team1');
+    expect(state.completedGames[0]).toMatchObject({ gameNumber: 1, team1: 25, team2: 0, winner: 'team1' });
+  });
+
+  it('wins a standard 21-point game cleanly and enters pendingNextGame in Best of 3', () => {
+    let state = createInitialMatchState(BWF_CONFIG);
     state = scoreMany(state, 'team1', 20);
     expect(getPointStatus(state, 'team1')).toEqual({ isGamePoint: true, isMatchPoint: false });
     expect(state.pendingNextGame).toBe(false);
@@ -44,8 +66,8 @@ describe('BWF Badminton Scoring Engine', () => {
     expect(state.completedGames[0]).toMatchObject({ gameNumber: 1, team1: 21, team2: 0, winner: 'team1' });
   });
 
-  it('enforces 2-point deuce margin after 20-20 and caps at 30', () => {
-    let state = createInitialMatchState();
+  it('enforces 2-point deuce margin after 20-20 and caps at 30 when configured', () => {
+    let state = createInitialMatchState(BWF_CONFIG);
     state = scoreMany(state, 'team1', 20);
     state = scoreMany(state, 'team2', 20);
     expect(state.pendingNextGame).toBe(false);
@@ -73,14 +95,23 @@ describe('BWF Badminton Scoring Engine', () => {
     expect(state.teams.team2.points).toBe(30);
   });
 
-  it('supports custom target scores up to 50 points', () => {
+  it('supports custom target scores and incremental bestOfGames values', () => {
     let state = createInitialMatchState({
       ...DEFAULT_MATCH_CONFIG,
       targetPoints: 50,
       maxPointsCap: 0,
       winByTwo: false,
-      bestOfGames: 1,
+      bestOfGames: 2,
     });
+    // Best of 2 requires 2 game wins
+    state = scoreMany(state, 'team1', 49);
+    expect(getPointStatus(state, 'team1')).toEqual({ isGamePoint: true, isMatchPoint: false });
+
+    state = addPoint(state, 'team1');
+    expect(state.pendingNextGame).toBe(true);
+    expect(state.isMatchOver).toBe(false);
+
+    state = startNextGame(state, true);
     state = scoreMany(state, 'team1', 49);
     expect(getPointStatus(state, 'team1')).toEqual({ isGamePoint: false, isMatchPoint: true });
 
@@ -138,7 +169,7 @@ describe('BWF Badminton Scoring Engine', () => {
   });
 
   it('restores points, serve side, doubles court positions, and game boundaries on Undo', () => {
-    let state = createInitialMatchState({ ...DEFAULT_MATCH_CONFIG, mode: 'doubles' });
+    let state = createInitialMatchState({ ...BWF_CONFIG, mode: 'doubles' });
     state = scoreMany(state, 'team1', 20);
     const snapshotBeforeWin = state;
 
@@ -159,7 +190,7 @@ describe('BWF Badminton Scoring Engine', () => {
   });
 
   it('triggers BWF deciding-game interval court-change prompt at 11 points', () => {
-    let state = createInitialMatchState();
+    let state = createInitialMatchState(BWF_CONFIG);
     // Team 1 wins Game 1
     state = scoreMany(state, 'team1', 21);
     state = startNextGame(state, true);
@@ -182,7 +213,7 @@ describe('BWF Badminton Scoring Engine', () => {
   });
 
   it('deducts points without dropping below zero and toggles serve manually', () => {
-    let state = createInitialMatchState();
+    let state = createInitialMatchState(BWF_CONFIG);
     state = deductPoint(state, 'team1');
     expect(state.teams.team1.points).toBe(0);
 
@@ -193,8 +224,9 @@ describe('BWF Badminton Scoring Engine', () => {
     state = toggleServeTeam(state);
     expect(state.serverTeam).toBe('team2');
 
-    state = updateMatchConfig(state, { targetPoints: 35 });
+    state = updateMatchConfig(state, { targetPoints: 35, bestOfGames: 4 });
     expect(state.config.targetPoints).toBe(35);
+    expect(state.config.bestOfGames).toBe(4);
     expect(state.config.maxPointsCap).toBe(0); // auto-cleared since 30 < 35
   });
 

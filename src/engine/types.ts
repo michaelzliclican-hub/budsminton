@@ -8,12 +8,12 @@ export type ActiveTab = 'scoreboard' | 'timer' | 'history';
 
 export interface MatchConfig {
   mode: MatchMode;
-  targetPoints: number;          // 1..50 (BWF default: 21)
-  winByTwo: boolean;             // BWF default: true
-  maxPointsCap: number;          // BWF default: 30 (0 = no cap)
-  bestOfGames: 1 | 3 | 5;        // BWF default: 3
+  targetPoints: number;          // 1..99 (default: 25)
+  winByTwo: boolean;             // Default: true
+  maxPointsCap: number;          // Default: 0 (0 = no cap; BWF standard: 30)
+  bestOfGames: number;           // 1..99 (default: 1)
   doublesCourtTracking: boolean; // Show active server & Right/Left court boxes
-  autoCourtChangePrompt: boolean; // Prompt at 11 pts in deciding game
+  autoCourtChangePrompt: boolean; // Prompt at halfway point in deciding game
 }
 
 export interface TeamState {
@@ -78,7 +78,7 @@ export interface MatchRecord {
   id: string;
   playedAt: string;
   mode: MatchMode;
-  bestOfGames: 1 | 3 | 5;
+  bestOfGames: number;
   targetPoints: number;
   team1Players: string[];
   team2Players: string[];

@@ -39,10 +39,10 @@ export const GAME_POINT_COLOR_SWATCHES = [
 
 export const DEFAULT_MATCH_CONFIG: MatchConfig = {
   mode: 'singles',
-  targetPoints: 21,
+  targetPoints: 25,
   winByTwo: true,
-  maxPointsCap: 30,
-  bestOfGames: 3,
+  maxPointsCap: 0,
+  bestOfGames: 1,
   doublesCourtTracking: true,
   autoCourtChangePrompt: true,
 };
@@ -73,8 +73,9 @@ export function otherTeam(teamId: TeamId): TeamId {
   return teamId === 'team1' ? 'team2' : 'team1';
 }
 
-export function gamesNeededToWin(bestOfGames: 1 | 3 | 5): number {
-  return Math.floor(bestOfGames / 2) + 1;
+export function gamesNeededToWin(bestOfGames: number): number {
+  const normalized = Math.max(1, Math.round(bestOfGames));
+  return Math.floor(normalized / 2) + 1;
 }
 
 export function cloneTeams(teams: Record<TeamId, TeamState>): Record<TeamId, TeamState> {
@@ -188,7 +189,7 @@ export function hasWonGame(
   opponentPoints: number,
   config: MatchConfig
 ): boolean {
-  const target = Math.max(1, Math.min(50, config.targetPoints));
+  const target = Math.max(1, Math.min(99, config.targetPoints));
   const effectiveCap =
     config.maxPointsCap > 0 && config.maxPointsCap >= target
       ? config.maxPointsCap
@@ -478,7 +479,9 @@ export function updateMatchConfig(
     ...state.config,
     ...partial,
   };
-  nextConfig.targetPoints = Math.max(1, Math.min(50, Math.round(nextConfig.targetPoints)));
+  nextConfig.targetPoints = Math.max(1, Math.min(99, Math.round(nextConfig.targetPoints)));
+  nextConfig.bestOfGames = Math.max(1, Math.min(99, Math.round(nextConfig.bestOfGames)));
+  nextConfig.maxPointsCap = Math.max(0, Math.min(150, Math.round(nextConfig.maxPointsCap)));
   if (nextConfig.maxPointsCap > 0 && nextConfig.maxPointsCap < nextConfig.targetPoints) {
     nextConfig.maxPointsCap = 0;
   }

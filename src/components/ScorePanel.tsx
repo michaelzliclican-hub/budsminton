@@ -137,7 +137,6 @@ export function ScorePanel({
         >
           {team.points}
         </span>
-        {!disabled && <span className="tap-hint">Tap to score</span>}
       </button>
 
       <div className="score-panel-footer">

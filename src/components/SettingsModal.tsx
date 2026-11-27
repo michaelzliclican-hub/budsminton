@@ -1,9 +1,10 @@
-import { Plus, RotateCcw, Volume2, X } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { ChevronDown, ChevronUp, Plus, RotateCcw, Volume2, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   DEFAULT_TEAM_COLORS,
   GAME_POINT_COLOR_SWATCHES,
   TEAM_COLOR_SWATCHES,
+  gamesNeededToWin,
 } from '../engine/scoring';
 import { SPEECH_LANGUAGES } from '../engine/speech';
 import type {
@@ -15,6 +16,127 @@ import type {
   TeamId,
   ThemeMode,
 } from '../engine/types';
+
+interface NumberStepperProps {
+  id: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  ariaLabel: string;
+  onChange: (next: number) => void;
+  getNextUp?: (current: number) => number;
+  getNextDown?: (current: number) => number;
+}
+
+function NumberStepper({
+  id,
+  value,
+  min,
+  max,
+  step = 1,
+  ariaLabel,
+  onChange,
+  getNextUp,
+  getNextDown,
+}: NumberStepperProps) {
+  const [draft, setDraft] = useState(String(value));
+  const [isFocused, setIsFocused] = useState(false);
+
+  const displayValue = isFocused ? draft : String(value);
+
+  const commitValue = (raw: string) => {
+    const parsed = parseInt(raw, 10);
+    if (Number.isNaN(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.max(min, Math.min(max, parsed));
+    onChange(clamped);
+    setDraft(String(clamped));
+  };
+
+  const handleStepUp = () => {
+    const rawNext = getNextUp ? getNextUp(value) : value + step;
+    const next = Math.max(min, Math.min(max, rawNext));
+    onChange(next);
+    setDraft(String(next));
+  };
+
+  const handleStepDown = () => {
+    const rawNext = getNextDown ? getNextDown(value) : value - step;
+    const next = Math.max(min, Math.min(max, rawNext));
+    onChange(next);
+    setDraft(String(next));
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      handleStepUp();
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      handleStepDown();
+    }
+  };
+
+  return (
+    <div className="number-stepper">
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        step={step}
+        className="number-stepper-input"
+        aria-label={ariaLabel}
+        value={displayValue}
+        onFocus={() => {
+          setIsFocused(true);
+          setDraft(String(value));
+        }}
+        onChange={(e) => {
+          const nextRaw = e.target.value;
+          setDraft(nextRaw);
+          const parsed = parseInt(nextRaw, 10);
+          if (!Number.isNaN(parsed) && parsed >= min && parsed <= max) {
+            onChange(parsed);
+          }
+        }}
+        onBlur={() => {
+          setIsFocused(false);
+          commitValue(draft);
+        }}
+        onKeyDown={handleKeyDown}
+      />
+      <div className="number-stepper-arrows">
+        <button
+          id={`${id}-up`}
+          type="button"
+          className="number-stepper-btn"
+          onClick={handleStepUp}
+          disabled={value >= max}
+          aria-label={`Increase ${ariaLabel}`}
+          title={`Increase ${ariaLabel}`}
+        >
+          <ChevronUp size={14} />
+        </button>
+        <button
+          id={`${id}-down`}
+          type="button"
+          className="number-stepper-btn"
+          onClick={handleStepDown}
+          disabled={value <= min}
+          aria-label={`Decrease ${ariaLabel}`}
+          title={`Decrease ${ariaLabel}`}
+        >
+          <ChevronDown size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 interface SettingsModalProps {
   config: MatchConfig;
@@ -345,36 +467,28 @@ export function SettingsModal({
             <div className="setting-group">
               <div className="setting-row">
                 <div className="setting-label">
-                  <strong>Target Points per Game</strong>
-                  <span>BWF standard is 21 (customizable 1–50)</span>
+                  <strong>Max Score (Target Points)</strong>
+                  <span>Points needed to win a game (default 25, customizable 1–99)</span>
                 </div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  {[11, 15, 21, 30].map((preset) => (
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {[11, 15, 21, 25, 30].map((preset) => (
                     <button
                       key={preset}
                       type="button"
                       className={`action-btn ${config.targetPoints === preset ? 'primary' : ''}`}
                       style={{ height: 34, padding: '0 10px' }}
-                      onClick={() =>
-                        onUpdateConfig({
-                          targetPoints: preset,
-                          maxPointsCap: preset === 21 ? 30 : 0,
-                        })
-                      }
+                      onClick={() => onUpdateConfig({ targetPoints: preset })}
                     >
                       {preset}
                     </button>
                   ))}
-                  <input
+                  <NumberStepper
                     id="input-target-points"
-                    type="number"
-                    min={1}
-                    max={50}
-                    className="number-input"
                     value={config.targetPoints}
-                    onChange={(e) =>
-                      onUpdateConfig({ targetPoints: parseInt(e.target.value || '21', 10) || 21 })
-                    }
+                    min={1}
+                    max={99}
+                    ariaLabel="Max score"
+                    onChange={(next) => onUpdateConfig({ targetPoints: next })}
                   />
                 </div>
               </div>
@@ -382,20 +496,19 @@ export function SettingsModal({
               <div className="setting-row">
                 <div className="setting-label">
                   <strong>Best of Games</strong>
-                  <span>Number of sets per match</span>
+                  <span>
+                    Default 1 (first to {gamesNeededToWin(config.bestOfGames)}{' '}
+                    {gamesNeededToWin(config.bestOfGames) === 1 ? 'game' : 'games'} wins the match)
+                  </span>
                 </div>
-                <div className="segmented">
-                  {([1, 3, 5] as const).map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      className={config.bestOfGames === b ? 'active' : ''}
-                      onClick={() => onUpdateConfig({ bestOfGames: b })}
-                    >
-                      Best of {b}
-                    </button>
-                  ))}
-                </div>
+                <NumberStepper
+                  id="input-best-of"
+                  value={config.bestOfGames}
+                  min={1}
+                  max={99}
+                  ariaLabel="Best of games"
+                  onChange={(next) => onUpdateConfig({ bestOfGames: next })}
+                />
               </div>
 
               <div className="setting-row">
@@ -413,17 +526,20 @@ export function SettingsModal({
               <div className="setting-row">
                 <div className="setting-label">
                   <strong>Maximum Cap Score</strong>
-                  <span>BWF cap is 30 (set 0 for no cap)</span>
+                  <span>Sudden-death ceiling during deuce (0 = no cap; BWF uses 30)</span>
                 </div>
-                <input
+                <NumberStepper
                   id="input-max-cap"
-                  type="number"
-                  min={0}
-                  max={60}
-                  className="number-input"
                   value={config.maxPointsCap}
-                  onChange={(e) =>
-                    onUpdateConfig({ maxPointsCap: parseInt(e.target.value || '0', 10) || 0 })
+                  min={0}
+                  max={150}
+                  ariaLabel="Maximum cap score"
+                  onChange={(next) => onUpdateConfig({ maxPointsCap: next })}
+                  getNextUp={(current) =>
+                    current === 0 ? config.targetPoints + 1 : current + 1
+                  }
+                  getNextDown={(current) =>
+                    current <= config.targetPoints ? 0 : current - 1
                   }
                 />
               </div>
