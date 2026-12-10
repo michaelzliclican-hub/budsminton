@@ -215,7 +215,12 @@ export function App() {
     match.teams.team1.points > 0 || match.teams.team2.points > 0;
 
   return (
-    <div className="app-shell" data-theme={appearance.theme} style={shellStyle}>
+    <div
+      className="app-shell"
+      data-theme={appearance.theme}
+      data-score-font={appearance.scoreFont}
+      style={shellStyle}
+    >
       <TopBar
         activeTab={effectiveTab}
         onTabChange={setActiveTab}

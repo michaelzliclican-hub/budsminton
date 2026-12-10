@@ -1,4 +1,4 @@
-const CACHE_NAME = 'budsminton-v1';
+const CACHE_NAME = 'budsminton-v2';
 const CORE_ASSETS = [
   '/',
   '/index.html',

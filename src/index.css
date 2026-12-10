@@ -399,12 +399,17 @@ button {
 }
 
 .score-panel-header {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   padding: 14px 16px 6px;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: none;
 }
 
 .player-names-btn {
@@ -421,6 +426,7 @@ button {
   text-align: left;
   transition: background-color 140ms ease;
   max-width: 78%;
+  pointer-events: auto;
 }
 
 .player-names-btn:hover {
@@ -508,10 +514,11 @@ button {
   text-transform: uppercase;
 }
 
-/* Main Tap-to-Score Area */
+/* Main Tap-to-Score Area (full-bleed inside panel for maximum digit size) */
 .score-tap-area {
   flex: 1;
   min-height: 0;
+  height: 100%;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -519,12 +526,11 @@ button {
   justify-content: center;
   border: none;
   background: transparent;
-  padding: 0 10px;
+  padding: 0 8px;
   position: relative;
   outline: none;
   container-type: size;
-  min-height: 0;
-  width: 100%;
+  z-index: 1;
 }
 
 .score-tap-area:active .score-digit {
@@ -535,14 +541,22 @@ button {
   font-family: var(--score-font);
   font-weight: var(--score-weight);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(6rem, 26vw, 24rem);
-  font-size: clamp(4.5rem, min(88cqh, 64cqw), 36rem);
-  line-height: 0.85;
-  letter-spacing: -0.025em;
+  font-size: clamp(6rem, 34vw, 34rem);
+  font-size: clamp(5rem, min(96cqh, 96cqw), 56rem);
+  line-height: 0.82;
+  letter-spacing: -0.03em;
   color: #ffffff;
   text-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
   transition: transform 110ms ease, color 180ms ease;
   animation: scorePop 180ms ease;
+  user-select: none;
+}
+
+/* Wider typefaces keep 2-digit scores cleanly inside the card width */
+[data-score-font='inter'] .score-digit,
+[data-score-font='space'] .score-digit,
+[data-score-font='mono'] .score-digit {
+  font-size: clamp(4.5rem, min(90cqh, 74cqw), 46rem);
 }
 
 .score-digit.is-game-point {
@@ -551,11 +565,20 @@ button {
 
 /* Panel Footer (- Deduct & Partner Swap) */
 .score-panel-footer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px 12px;
-  z-index: 2;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.score-panel-footer button {
+  pointer-events: auto;
 }
 
 .deduct-btn {
@@ -1666,6 +1689,16 @@ button {
     grid-template-rows: 1fr 1fr;
     gap: 10px;
   }
+
+  .score-digit {
+    font-size: clamp(4.5rem, min(84cqh, 90cqw), 24rem);
+  }
+
+  [data-score-font='inter'] .score-digit,
+  [data-score-font='space'] .score-digit,
+  [data-score-font='mono'] .score-digit {
+    font-size: clamp(4.2rem, min(80cqh, 72cqw), 22rem);
+  }
 }
 
 /* Compact landscape mobile heights */
@@ -1684,6 +1717,16 @@ button {
 
   .score-panel-footer {
     padding: 4px 12px 8px;
+  }
+
+  .score-digit {
+    font-size: clamp(4.2rem, min(84cqh, 90cqw), 20rem);
+  }
+
+  [data-score-font='inter'] .score-digit,
+  [data-score-font='space'] .score-digit,
+  [data-score-font='mono'] .score-digit {
+    font-size: clamp(3.8rem, min(80cqh, 72cqw), 18rem);
   }
 
   .action-bar {
