@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computePlayerReport, sortPlayerReport } from './stats';
+import {
+  computePlayerReport,
+  filterHistoryByDate,
+  getAvailableMatchDates,
+  getLocalDateKey,
+  sortPlayerReport,
+} from './stats';
 import type { MatchRecord } from './types';
 
 const SAMPLE_HISTORY: MatchRecord[] = [
@@ -44,7 +50,7 @@ const SAMPLE_HISTORY: MatchRecord[] = [
   },
   {
     id: 'm3',
-    playedAt: '2026-11-26T12:00:00.000Z',
+    playedAt: '2026-12-10T12:00:00.000Z',
     mode: 'doubles',
     bestOfGames: 3,
     targetPoints: 21,
@@ -78,6 +84,7 @@ describe('Player Score Report & Win Rankings', () => {
       pointsScored: 100,
       pointsConceded: 87,
       pointDiff: 13,
+      lastPlayedAt: '2026-11-26T11:00:00.000Z',
     });
 
     // Sam & Jordan both have 0 wins, 1 loss; Sam has better point diff (-4 vs -9)
@@ -96,7 +103,7 @@ describe('Player Score Report & Win Rankings', () => {
     expect(report[2].losses).toBe(1);
   });
 
-  it('sorts players by wins and losses in both directions while keeping official win rank', () => {
+  it('sorts players by wins, losses, and lastPlayedAt while keeping official win rank', () => {
     const report = computePlayerReport(SAMPLE_HISTORY, 'all');
     // All matches: Alex 2W-1L (rank 1), Jordan 1W-1L, Sam 1W-1L, Taylor 0W-1L
     expect(report[0].name).toBe('Alex');
@@ -111,5 +118,31 @@ describe('Player Score Report & Win Rankings', () => {
     expect(byWinsAsc[0].name).toBe('Taylor');
     expect(byWinsAsc[0].wins).toBe(0);
     expect(byWinsAsc[byWinsAsc.length - 1].name).toBe('Alex');
+
+    // All 4 players played in m3 (Dec 10), so test sorting across distinct dates in singles
+    const singlesReport = computePlayerReport(SAMPLE_HISTORY, 'singles');
+    const byDateAsc = sortPlayerReport(singlesReport, 'lastPlayedAt', 'asc');
+    expect(byDateAsc[0].name).toBe('Jordan'); // last played 10:00Z
+    const byDateDesc = sortPlayerReport(singlesReport, 'lastPlayedAt', 'desc');
+    expect(byDateDesc[0].name).toBe('Alex'); // last played 11:00Z (rank 1 tie-break over Sam)
+  });
+
+  it('extracts available session dates newest-first and filters player rankings by date', () => {
+    const dates = getAvailableMatchDates(SAMPLE_HISTORY, 'all');
+    expect(dates).toHaveLength(2);
+    expect(dates[0].dateKey).toBe(getLocalDateKey('2026-12-10T12:00:00.000Z'));
+    expect(dates[0].count).toBe(1);
+    expect(dates[1].dateKey).toBe(getLocalDateKey('2026-11-26T10:00:00.000Z'));
+    expect(dates[1].count).toBe(2);
+
+    const latestDateKey = dates[0].dateKey;
+    expect(filterHistoryByDate(SAMPLE_HISTORY, latestDateKey)).toHaveLength(1);
+
+    // Most recent session top players are Jordan & Sam (winners of m3), not Alex
+    const latestReport = computePlayerReport(SAMPLE_HISTORY, 'all', latestDateKey);
+    expect(latestReport.slice(0, 2).map((p) => p.name)).toEqual(['Jordan', 'Sam']);
+    expect(latestReport[0].wins).toBe(1);
+    expect(latestReport[2].name).toBe('Alex');
+    expect(latestReport[2].wins).toBe(0);
   });
 });

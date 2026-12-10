@@ -7,8 +7,15 @@ export type PlayerSortKey =
   | 'winRate'
   | 'pointDiff'
   | 'matchesPlayed'
+  | 'lastPlayedAt'
   | 'name';
 export type SortDirection = 'asc' | 'desc';
+
+export interface MatchDateOption {
+  dateKey: string;
+  label: string;
+  count: number;
+}
 
 export interface PlayerStats {
   /** Official win-based rank (1 = most wins, tie-broken by win rate & point diff) */
@@ -23,6 +30,8 @@ export interface PlayerStats {
   pointsScored: number;
   pointsConceded: number;
   pointDiff: number;
+  /** ISO timestamp of the player's most recent match within the active filter */
+  lastPlayedAt: string | null;
 }
 
 interface MutablePlayerAccumulator {
@@ -34,6 +43,66 @@ interface MutablePlayerAccumulator {
   gamesLost: number;
   pointsScored: number;
   pointsConceded: number;
+  lastPlayedAt: string | null;
+}
+
+/**
+ * Returns a local calendar date key (YYYY-MM-DD) for an ISO timestamp.
+ */
+export function getLocalDateKey(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return '';
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function formatShortDate(isoOrDateKey: string | null): string {
+  if (!isoOrDateKey) return '—';
+  const isDateKeyOnly = /^\d{4}-\d{2}-\d{2}$/.test(isoOrDateKey);
+  const date = isDateKeyOnly
+    ? new Date(`${isoOrDateKey}T12:00:00`)
+    : new Date(isoOrDateKey);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
+}
+
+export function getAvailableMatchDates(
+  history: MatchRecord[],
+  modeFilter: ReportModeFilter = 'all'
+): MatchDateOption[] {
+  const filtered =
+    modeFilter === 'all'
+      ? history
+      : history.filter((record) => record.mode === modeFilter);
+
+  const counts = new Map<string, number>();
+  for (const record of filtered) {
+    const key = getLocalDateKey(record.playedAt);
+    if (!key) continue;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  return Array.from(counts.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([dateKey, count]) => ({
+      dateKey,
+      label: formatShortDate(dateKey),
+      count,
+    }));
+}
+
+export function filterHistoryByDate(
+  history: MatchRecord[],
+  dateFilter: string = 'all'
+): MatchRecord[] {
+  if (!dateFilter || dateFilter === 'all') return history;
+  return history.filter((record) => getLocalDateKey(record.playedAt) === dateFilter);
 }
 
 function getOrCreate(
@@ -53,24 +122,38 @@ function getOrCreate(
       gamesLost: 0,
       pointsScored: 0,
       pointsConceded: 0,
+      lastPlayedAt: null,
     };
     map.set(key, acc);
   }
   return acc;
 }
 
+function updateLastPlayed(acc: MutablePlayerAccumulator, playedAt: string): void {
+  const nextTime = new Date(playedAt).getTime();
+  if (Number.isNaN(nextTime)) return;
+  const currentTime = acc.lastPlayedAt ? new Date(acc.lastPlayedAt).getTime() : -Infinity;
+  if (nextTime > currentTime) {
+    acc.lastPlayedAt = playedAt;
+  }
+}
+
 /**
  * Aggregates per-player scores, games, and win/loss records from match history,
- * filtered by Singles, Doubles, or All matches, and computes official win rankings.
+ * filtered by Singles, Doubles, or All matches (and optional local dateKey),
+ * and computes official win rankings.
  */
 export function computePlayerReport(
   history: MatchRecord[],
-  modeFilter: ReportModeFilter = 'all'
+  modeFilter: ReportModeFilter = 'all',
+  dateFilter: string = 'all'
 ): PlayerStats[] {
-  const filtered =
+  const modeFiltered =
     modeFilter === 'all'
       ? history
       : history.filter((record) => record.mode === modeFilter);
+
+  const filtered = filterHistoryByDate(modeFiltered, dateFilter);
 
   const map = new Map<string, MutablePlayerAccumulator>();
 
@@ -104,6 +187,7 @@ export function computePlayerReport(
       acc.gamesLost += record.team2GamesWon;
       acc.pointsScored += team1Points;
       acc.pointsConceded += team2Points;
+      updateLastPlayed(acc, record.playedAt);
     }
 
     for (const name of t2Players) {
@@ -115,6 +199,7 @@ export function computePlayerReport(
       acc.gamesLost += record.team1GamesWon;
       acc.pointsScored += team2Points;
       acc.pointsConceded += team1Points;
+      updateLastPlayed(acc, record.playedAt);
     }
   }
 
@@ -132,6 +217,7 @@ export function computePlayerReport(
       pointsScored: acc.pointsScored,
       pointsConceded: acc.pointsConceded,
       pointDiff: acc.pointsScored - acc.pointsConceded,
+      lastPlayedAt: acc.lastPlayedAt,
     };
   });
 
@@ -161,6 +247,13 @@ export function sortPlayerReport(
     if (sortBy === 'name') {
       return a.name.localeCompare(b.name) * factor;
     }
+    if (sortBy === 'lastPlayedAt') {
+      const aTime = a.lastPlayedAt ? new Date(a.lastPlayedAt).getTime() : 0;
+      const bTime = b.lastPlayedAt ? new Date(b.lastPlayedAt).getTime() : 0;
+      const diff = aTime - bTime;
+      if (diff !== 0) return diff * factor;
+      return a.rank - b.rank;
+    }
     const diff = a[sortBy] - b[sortBy];
     if (diff !== 0) return diff * factor;
     // Stable secondary tie-break by official rank
@@ -175,6 +268,7 @@ export function exportPlayerReportAsCsv(
   const headers = [
     'Rank',
     'Player',
+    'Last Played',
     'Matches',
     'Wins',
     'Losses',
@@ -192,6 +286,7 @@ export function exportPlayerReportAsCsv(
     [
       String(s.rank),
       escape(s.name),
+      escape(formatShortDate(s.lastPlayedAt)),
       String(s.matchesPlayed),
       String(s.wins),
       String(s.losses),

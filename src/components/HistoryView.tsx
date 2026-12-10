@@ -2,6 +2,7 @@ import {
   ArrowDown,
   ArrowUp,
   Award,
+  Calendar,
   Download,
   List,
   RefreshCw,
@@ -14,6 +15,9 @@ import type { CloudSyncState } from '../engine/supabaseSync';
 import {
   computePlayerReport,
   exportPlayerReportAsCsv,
+  filterHistoryByDate,
+  formatShortDate,
+  getAvailableMatchDates,
   sortPlayerReport,
   type PlayerSortKey,
   type ReportModeFilter,
@@ -48,26 +52,55 @@ export function HistoryView({
 }: HistoryViewProps) {
   const [subTab, setSubTab] = useState<HistorySubTab>('report');
   const [modeFilter, setModeFilter] = useState<ReportModeFilter>('all');
+  const [dateFilter, setDateFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<PlayerSortKey>('wins');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
 
-  const rankedPlayers = useMemo(
-    () => computePlayerReport(history, modeFilter),
+  const availableDates = useMemo(
+    () => getAvailableMatchDates(history, modeFilter),
     [history, modeFilter]
   );
+
+  const effectiveDateFilter = useMemo(() => {
+    if (dateFilter === 'all') return 'all';
+    return availableDates.some((d) => d.dateKey === dateFilter) ? dateFilter : 'all';
+  }, [dateFilter, availableDates]);
+
+  const latestDateOption = availableDates[0] ?? null;
+
+  // Overall top players across all dates (for the selected Singles/Doubles/All category)
+  const overallRankedPlayers = useMemo(
+    () => computePlayerReport(history, modeFilter, 'all'),
+    [history, modeFilter]
+  );
+
+  // Filtered table stats (respects both Category and Date filter)
+  const rankedPlayers = useMemo(
+    () => computePlayerReport(history, modeFilter, effectiveDateFilter),
+    [history, modeFilter, effectiveDateFilter]
+  );
+
+  // Most recent session (or selected date) top players shown beside Overall Top Players
+  const recentTargetDateKey =
+    effectiveDateFilter !== 'all' ? effectiveDateFilter : latestDateOption?.dateKey ?? null;
+
+  const recentRankedPlayers = useMemo(() => {
+    if (!recentTargetDateKey) return [];
+    return computePlayerReport(history, modeFilter, recentTargetDateKey);
+  }, [history, modeFilter, recentTargetDateKey]);
 
   const sortedPlayers = useMemo(
     () => sortPlayerReport(rankedPlayers, sortBy, sortDir),
     [rankedPlayers, sortBy, sortDir]
   );
 
-  const filteredLog = useMemo(
-    () =>
+  const filteredLog = useMemo(() => {
+    const byMode =
       modeFilter === 'all'
         ? history
-        : history.filter((record) => record.mode === modeFilter),
-    [history, modeFilter]
-  );
+        : history.filter((record) => record.mode === modeFilter);
+    return filterHistoryByDate(byMode, effectiveDateFilter);
+  }, [history, modeFilter, effectiveDateFilter]);
 
   const handleSortClick = (key: PlayerSortKey) => {
     if (sortBy === key) {
@@ -93,7 +126,7 @@ export function HistoryView({
               Player Rankings &amp; Match History
             </h2>
             <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-              Singles &amp; Doubles win rankings, win/loss sorting, and match log.
+              Singles &amp; Doubles win rankings, session filtering, and match log.
             </span>
           </div>
 
@@ -117,7 +150,7 @@ export function HistoryView({
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 <List size={14} />
-                <span>Match Log ({history.length})</span>
+                <span>Match Log ({filteredLog.length})</span>
               </button>
             </div>
 
@@ -154,21 +187,50 @@ export function HistoryView({
 
         {/* Filter & Export Toolbar */}
         <div className="report-toolbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="toolbar-label">Category:</span>
-            <div className="segmented" role="group" aria-label="Filter by Singles or Doubles">
-              {(['all', 'singles', 'doubles'] as ReportModeFilter[]).map((m) => (
-                <button
-                  key={m}
-                  id={`btn-filter-${m}`}
-                  type="button"
-                  className={modeFilter === m ? 'active' : ''}
-                  onClick={() => setModeFilter(m)}
-                >
-                  {m === 'all' ? 'All' : m === 'singles' ? 'Singles' : 'Doubles'}
-                </button>
-              ))}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="toolbar-label">Category:</span>
+              <div className="segmented" role="group" aria-label="Filter by Singles or Doubles">
+                {(['all', 'singles', 'doubles'] as ReportModeFilter[]).map((m) => (
+                  <button
+                    key={m}
+                    id={`btn-filter-${m}`}
+                    type="button"
+                    className={modeFilter === m ? 'active' : ''}
+                    onClick={() => setModeFilter(m)}
+                  >
+                    {m === 'all' ? 'All' : m === 'singles' ? 'Singles' : 'Doubles'}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {availableDates.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span
+                  className="toolbar-label"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                >
+                  <Calendar size={13} />
+                  Date:
+                </span>
+                <select
+                  id="select-date-filter"
+                  className="select-input date-filter-select"
+                  value={effectiveDateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                  aria-label="Filter by play date"
+                >
+                  <option value="all">All Dates</option>
+                  {availableDates.map((d, idx) => (
+                    <option key={d.dateKey} value={d.dateKey}>
+                      {idx === 0 ? `Latest · ${d.label}` : d.label} ({d.count}{' '}
+                      {d.count === 1 ? 'match' : 'matches'})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {subTab === 'report' && rankedPlayers.length > 0 && (
@@ -261,7 +323,7 @@ export function HistoryView({
         {/* ==================== PLAYER RANKINGS & REPORT ==================== */}
         {subTab === 'report' && (
           <>
-            {rankedPlayers.length === 0 ? (
+            {overallRankedPlayers.length === 0 ? (
               <div className="card empty-state">
                 <Award size={36} style={{ opacity: 0.45, marginBottom: 10 }} />
                 <p style={{ margin: '0 0 6px', fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -273,31 +335,76 @@ export function HistoryView({
               </div>
             ) : (
               <>
-                {/* Top 3 Win Rankings Podium */}
-                <div className="podium-grid" aria-label="Top ranked players by wins">
-                  {rankedPlayers.slice(0, 3).map((player) => (
-                    <div
-                      key={player.name}
-                      className={`podium-card rank-${player.rank}`}
-                    >
-                      <div className="podium-rank-row">
-                        <span className={`rank-badge rank-${player.rank}`}>
-                          #{player.rank}
-                        </span>
-                        <span className="podium-winrate">{player.winRate}% win</span>
-                      </div>
-                      <div className="podium-name">{player.name}</div>
-                      <div className="podium-stats">
-                        <strong>
-                          {player.wins}W – {player.losses}L
-                        </strong>
-                        <span>
-                          {player.pointsScored}–{player.pointsConceded} (
-                          {player.pointDiff >= 0 ? `+${player.pointDiff}` : player.pointDiff})
-                        </span>
-                      </div>
+                {/* Side-by-Side: Overall Top Players vs Most Recent Session Top Players */}
+                <div className="top-players-split" aria-label="Overall and most recent top players">
+                  <section className="top-players-panel" aria-label="Overall top players">
+                    <div className="top-players-panel-header">
+                      <span className="top-players-title">
+                        <Trophy size={15} />
+                        <span>Overall Top Players</span>
+                      </span>
+                      <span className="top-players-badge">All Dates</span>
                     </div>
-                  ))}
+                    <div className="top-players-list">
+                      {overallRankedPlayers.slice(0, 3).map((player) => (
+                        <div key={`overall-${player.name}`} className="top-player-row">
+                          <span className={`rank-badge rank-${player.rank}`}>
+                            #{player.rank}
+                          </span>
+                          <span className="top-player-name">{player.name}</span>
+                          <span className="top-player-record">
+                            <strong>
+                              {player.wins}W–{player.losses}L
+                            </strong>
+                            <span className="top-player-meta">
+                              {player.winRate}% ·{' '}
+                              {player.pointDiff >= 0 ? `+${player.pointDiff}` : player.pointDiff}
+                            </span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section
+                    className="top-players-panel"
+                    aria-label="Most recent session top players"
+                  >
+                    <div className="top-players-panel-header">
+                      <span className="top-players-title">
+                        <Calendar size={15} />
+                        <span>
+                          {effectiveDateFilter !== 'all'
+                            ? 'Selected Date Top Players'
+                            : 'Most Recent Session'}
+                        </span>
+                      </span>
+                      {recentTargetDateKey && (
+                        <span className="top-players-badge accent">
+                          {formatShortDate(recentTargetDateKey)}
+                        </span>
+                      )}
+                    </div>
+                    <div className="top-players-list">
+                      {recentRankedPlayers.slice(0, 3).map((player) => (
+                        <div key={`recent-${player.name}`} className="top-player-row">
+                          <span className={`rank-badge rank-${player.rank}`}>
+                            #{player.rank}
+                          </span>
+                          <span className="top-player-name">{player.name}</span>
+                          <span className="top-player-record">
+                            <strong>
+                              {player.wins}W–{player.losses}L
+                            </strong>
+                            <span className="top-player-meta">
+                              {player.winRate}% ·{' '}
+                              {player.pointDiff >= 0 ? `+${player.pointDiff}` : player.pointDiff}
+                            </span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
                 </div>
 
                 {/* Full Sortable Player Report Table */}
@@ -314,6 +421,15 @@ export function HistoryView({
                               onClick={() => handleSortClick('name')}
                             >
                               Player {renderSortIcon('name')}
+                            </button>
+                          </th>
+                          <th>
+                            <button
+                              type="button"
+                              className="th-sort-btn"
+                              onClick={() => handleSortClick('lastPlayedAt')}
+                            >
+                              Date {renderSortIcon('lastPlayedAt')}
                             </button>
                           </th>
                           <th className="num">
@@ -375,6 +491,7 @@ export function HistoryView({
                               </span>
                             </td>
                             <td className="player-cell">{p.name}</td>
+                            <td className="date-cell">{formatShortDate(p.lastPlayedAt)}</td>
                             <td className="num">{p.matchesPlayed}</td>
                             <td className="num win-cell">{p.wins}</td>
                             <td className="num loss-cell">{p.losses}</td>

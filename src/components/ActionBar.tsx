@@ -21,7 +21,7 @@ export function ActionBar({
   onOpenReset,
 }: ActionBarProps) {
   return (
-    <div className="action-bar" role="toolbar" aria-label="Scoreboard controls">
+    <div className="action-bar inline" role="toolbar" aria-label="Scoreboard controls">
       <button
         id="btn-court-change"
         type="button"
@@ -29,7 +29,7 @@ export function ActionBar({
         onClick={onCourtChange}
         title="Court Change — Swap left and right sides (C)"
       >
-        <ArrowLeftRight size={17} />
+        <ArrowLeftRight size={16} />
         <span className="btn-label">Court Change</span>
       </button>
 
@@ -40,8 +40,8 @@ export function ActionBar({
         onClick={onToggleServe}
         title="Switch Serve Indicator (S)"
       >
-        <ShuttleIcon size={17} />
-        <span className="btn-label">Switch Serve</span>
+        <ShuttleIcon size={16} />
+        <span className="btn-label">Switch</span>
       </button>
 
       <button
@@ -52,7 +52,7 @@ export function ActionBar({
         disabled={!canUndo}
         title="Undo last action (Z)"
       >
-        <Undo2 size={17} />
+        <Undo2 size={16} />
         <span className="btn-label">Undo</span>
       </button>
 
@@ -63,7 +63,7 @@ export function ActionBar({
         onClick={onRepeatSpeech}
         title={speechEnabled ? 'Speak current score (Space)' : 'Speak current score once (Space)'}
       >
-        <Volume2 size={17} />
+        <Volume2 size={16} />
         <span className="btn-label">Speak</span>
       </button>
 
@@ -74,7 +74,7 @@ export function ActionBar({
         onClick={onOpenReset}
         title="Reset Game or Match"
       >
-        <RotateCcw size={17} />
+        <RotateCcw size={16} />
         <span className="btn-label">Reset</span>
       </button>
     </div>

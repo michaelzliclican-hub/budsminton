@@ -60,32 +60,46 @@ export function ScoreboardView({
 
   return (
     <main className="scoreboard-view">
-      {/* Match Games Strip */}
+      {/* Unified Match Games Strip & Controls */}
       <div className="match-strip">
-        <div className="sets-scoreboard">
-          <span className="sets-label">Games</span>
-          <div className="sets-counter" aria-label="Games won">
-            <span className="set-dot-badge" style={{ backgroundColor: leftColor }}>
-              {leftTeam.gamesWon}
-            </span>
-            <span aria-hidden="true">–</span>
-            <span className="set-dot-badge" style={{ backgroundColor: rightColor }}>
-              {rightTeam.gamesWon}
-            </span>
+        <div className="match-strip-left">
+          <div className="sets-scoreboard">
+            <span className="sets-label">Games</span>
+            <div className="sets-counter" aria-label="Games won">
+              <span className="set-dot-badge" style={{ backgroundColor: leftColor }}>
+                {leftTeam.gamesWon}
+              </span>
+              <span aria-hidden="true">–</span>
+              <span className="set-dot-badge" style={{ backgroundColor: rightColor }}>
+                {rightTeam.gamesWon}
+              </span>
+            </div>
           </div>
+
+          {match.completedGames.length > 0 && (
+            <div className="completed-games-list" aria-label="Completed game scores">
+              {match.completedGames.map((g) => {
+                const leftScore = match.leftTeamId === 'team1' ? g.team1 : g.team2;
+                const rightScore = match.rightTeamId === 'team1' ? g.team1 : g.team2;
+                return (
+                  <span key={g.gameNumber} className="completed-game-chip">
+                    G{g.gameNumber}: {leftScore}–{rightScore}
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <div className="completed-games-list" aria-label="Completed game scores">
-          {match.completedGames.map((g) => {
-            const leftScore = match.leftTeamId === 'team1' ? g.team1 : g.team2;
-            const rightScore = match.rightTeamId === 'team1' ? g.team1 : g.team2;
-            return (
-              <span key={g.gameNumber} className="completed-game-chip">
-                G{g.gameNumber}: {leftScore}–{rightScore}
-              </span>
-            );
-          })}
-        </div>
+        <ActionBar
+          canUndo={match.undoStack.length > 0}
+          speechEnabled={speech.enabled}
+          onCourtChange={() => onCourtChange(false)}
+          onToggleServe={onToggleServe}
+          onUndo={onUndo}
+          onRepeatSpeech={onRepeatSpeech}
+          onOpenReset={onOpenReset}
+        />
 
         <span className="match-rules-summary">
           Best of {match.config.bestOfGames} · {match.config.targetPoints} pts
@@ -222,17 +236,6 @@ export function ScoreboardView({
           onSwapPartners={() => onSwapPartners(rightTeam.id)}
         />
       </div>
-
-      {/* Bottom Controls */}
-      <ActionBar
-        canUndo={match.undoStack.length > 0}
-        speechEnabled={speech.enabled}
-        onCourtChange={() => onCourtChange(false)}
-        onToggleServe={onToggleServe}
-        onUndo={onUndo}
-        onRepeatSpeech={onRepeatSpeech}
-        onOpenReset={onOpenReset}
-      />
     </main>
   );
 }
